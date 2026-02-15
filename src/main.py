@@ -7,9 +7,6 @@ import sys
 import os
 import time
 from datetime import datetime
-import tempfile
-import subprocess
-import platform
 import threading
 import queue
 
@@ -180,11 +177,8 @@ class TranslationApp:
             f.write(f"Original ({self.source_codes[1]}):\n{transcript}\n\n")
             f.write(f"Translation ({self.target_codes[1]}):\n{translated_text}\n")
         
-        self._print_success(f"Saved to: {session_folder}/")
-        
-        # Step 6: Play audio
-        self._print_info("Playing translation...")
-        self._play_audio(audio_output)
+        self._print_success(f"✓ Saved to: {session_folder}/")
+        self._print_info("💡 View translation at: http://localhost:5000")
         
         self.translation_count += 1
         print(f"{'─'*60}")
@@ -253,49 +247,6 @@ class TranslationApp:
         print(f"Session complete!")
         print(f"Total translations: {self.translation_count}")
         print(f"{'='*60}\n")
-    
-    def _play_audio(self, audio_data):
-        """Play audio data using system audio player"""
-        try:
-            # Save to temporary file
-            with tempfile.NamedTemporaryFile(delete=False, suffix='.mp3') as tmp_file:
-                tmp_file.write(audio_data)
-                tmp_path = tmp_file.name
-            
-            # Play using system-specific command
-            system = platform.system()
-            
-            if system == 'Windows':
-                # Windows: Use default media player
-                os.startfile(tmp_path)
-                # Wait for playback (estimate based on file size)
-                time.sleep(min(len(audio_data) / 10000, 10))  # Rough estimate
-                
-            elif system == 'Darwin':  # macOS
-                subprocess.run(['afplay', tmp_path], check=True)
-                
-            elif system == 'Linux':
-                # Try common Linux players
-                players = ['mpg123', 'ffplay', 'cvlc', 'mplayer']
-                for player in players:
-                    try:
-                        subprocess.run([player, tmp_path], 
-                                     check=True, 
-                                     stdout=subprocess.DEVNULL, 
-                                     stderr=subprocess.DEVNULL)
-                        break
-                    except (subprocess.CalledProcessError, FileNotFoundError):
-                        continue
-            
-            # Clean up temporary file
-            try:
-                os.unlink(tmp_path)
-            except:
-                pass
-                
-        except Exception as e:
-            self._print_error(f"Playback error: {e}")
-            self._print_warning("Audio saved but playback failed. Check output folder.")
     
     def _save_wav(self, audio_data, filepath):
         """Save raw audio as WAV file"""
