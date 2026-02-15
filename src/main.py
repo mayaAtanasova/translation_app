@@ -104,13 +104,17 @@ class TranslationApp:
         if len(audio_data) < 1000:  # Too short, ignore
             return
         
-        timestamp = datetime.now().strftime("%H:%M:%S")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         
-        # Save audio for debugging (optional)
-        # debug_file = os.path.join(settings.OUTPUT_DIR, f'segment_{timestamp.replace(":", "")}.wav')
-        # self._save_wav(audio_data, debug_file)
+        # Create timestamped folder for this translation
+        session_folder = os.path.join(settings.OUTPUT_DIR, timestamp)
+        os.makedirs(session_folder, exist_ok=True)
         
-        print(f"\n[{timestamp}] Processing speech segment ({len(audio_data)} bytes)...")
+        print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Processing speech segment ({len(audio_data)} bytes)...")
+        
+        # Save original audio as WAV
+        original_audio_file = os.path.join(session_folder, 'original.wav')
+        self._save_wav(audio_data, original_audio_file)
         
         # Create audio generator for streaming API
         def audio_generator():
@@ -162,18 +166,27 @@ class TranslationApp:
             self._print_error("TTS Error: No audio generated")
             return
         
-        # Step 4: Play audio
+        # Step 4: Save translated audio
+        translated_audio_file = os.path.join(session_folder, 'translated.mp3')
+        self.google_api.save_audio(audio_output, translated_audio_file)
+        
+        # Step 5: Save transcript as text file
+        transcript_file = os.path.join(session_folder, 'transcript.txt')
+        with open(transcript_file, 'w', encoding='utf-8') as f:
+            f.write(f"Source Language: {self.source_language}\n")
+            f.write(f"Target Language: {self.target_language}\n")
+            f.write(f"Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+            f.write(f"\n{'='*60}\n\n")
+            f.write(f"Original ({self.source_codes[1]}):\n{transcript}\n\n")
+            f.write(f"Translation ({self.target_codes[1]}):\n{translated_text}\n")
+        
+        self._print_success(f"Saved to: {session_folder}/")
+        
+        # Step 6: Play audio
         self._print_info("Playing translation...")
         self._play_audio(audio_output)
         
-        # Save for reference
         self.translation_count += 1
-        output_file = os.path.join(
-            settings.OUTPUT_DIR,
-            f'translation_{self.translation_count}_{timestamp.replace(":", "")}.mp3'
-        )
-        self.google_api.save_audio(audio_output, output_file)
-        
         print(f"{'─'*60}")
     
     def run(self):
