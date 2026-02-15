@@ -1,0 +1,16 @@
+# Google Cloud APIs
+google-cloud-speech==2.21.0
+google-cloud-translate==3.12.1
+google-cloud-texttospeech==2.14.2
+
+# Audio Processing
+pyaudio==0.2.14
+torch>=2.2.0
+torchaudio>=2.2.0
+numpy
+
+# Utilities
+python-dotenv==1.0.0
+
+# Optional but recommended
+colorama==0.4.6  # Colored console output for better logging

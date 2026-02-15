@@ -1,0 +1,48 @@
+# Credentials - NEVER commit these!
+credentials/*.json
+*.json
+!config/*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# Generated files
+output/*
+!output/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Audio files
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Environment variables
+.env
+.env.local
+
+# Test files
+tests/sample_audio/*
+!tests/sample_audio/.gitkeep
