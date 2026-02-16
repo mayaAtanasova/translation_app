@@ -9,6 +9,8 @@ import time
 from datetime import datetime
 import threading
 import queue
+import wave
+from pydub import AudioSegment
 
 # Add src to path
 sys.path.insert(0, os.path.dirname(__file__))
@@ -29,16 +31,20 @@ except ImportError:
 class TranslationApp:
     """Real-time translation application"""
     
-    def __init__(self, source_language=None, target_language=None):
+    def __init__(self, source_language=None, target_language=None, mode='live', audio_file=None):
         """
         Initialize translation app
         
         Args:
             source_language: Source language name (e.g., 'English (US)')
             target_language: Target language name (e.g., 'Spanish (Spain)')
+            mode: 'live' for microphone or 'file' for audio file
+            audio_file: Path to audio file (if mode='file')
         """
         self.source_language = source_language or 'English (US)'
         self.target_language = target_language or 'Spanish (Spain)'
+        self.mode = mode
+        self.audio_file = audio_file
         
         # Get language codes
         self.source_codes = settings.SUPPORTED_LANGUAGES.get(self.source_language)
@@ -59,9 +65,12 @@ class TranslationApp:
         self.speech_queue = queue.Queue()
         self.processing_thread = None
         
+        mode_str = "Audio File" if mode == 'file' else "Live Microphone"
+        
         print(f"\n{'='*60}")
         print(f"Translation Workflow App")
         print(f"{'='*60}")
+        print(f"Mode: {mode_str}")
         print(f"Source: {self.source_language} → Target: {self.target_language}")
         print(f"{'='*60}\n")
     
@@ -71,6 +80,46 @@ class TranslationApp:
         device_index = self.audio_capture.select_device_interactive()
         self.audio_capture.device_index = device_index
         return True
+    
+    def convert_audio_to_wav(self, input_file):
+        """
+        Convert any audio file to WAV format suitable for processing
+        
+        Args:
+            input_file: Path to audio file (MP3, M4A, WAV, etc.)
+        
+        Returns:
+            Path to converted WAV file
+        """
+        self._print_info(f"📁 Loading audio file: {input_file}")
+        
+        # If already WAV with correct format, use as-is
+        if input_file.lower().endswith('.wav'):
+            with wave.open(input_file, 'rb') as wf:
+                if wf.getframerate() == 16000 and wf.getnchannels() == 1:
+                    self._print_success("✓ Audio file already in correct format")
+                    return input_file
+        
+        # Convert using pydub
+        self._print_info("🔄 Converting to WAV (16kHz, mono)...")
+        try:
+            audio = AudioSegment.from_file(input_file)
+            
+            # Convert to 16kHz mono
+            audio = audio.set_frame_rate(16000)
+            audio = audio.set_channels(1)
+            audio = audio.set_sample_width(2)  # 16-bit
+            
+            # Save to temp file
+            temp_wav = os.path.join(settings.OUTPUT_DIR, 'temp_converted.wav')
+            audio.export(temp_wav, format='wav')
+            
+            self._print_success(f"✓ Converted successfully")
+            return temp_wav
+            
+        except Exception as e:
+            self._print_error(f"Conversion failed: {e}")
+            raise
     
     def _process_speech_worker(self):
         """Background worker thread for processing speech segments"""
@@ -184,6 +233,80 @@ class TranslationApp:
         print(f"{'─'*60}")
     
     def run(self):
+        """Start the real-time translation workflow"""
+        if self.mode == 'file':
+            return self.run_file_mode()
+        else:
+            return self.run_live_mode()
+    
+    def run_file_mode(self):
+        """Process audio file with same visual feedback as live mode"""
+        print("\nProcessing audio file...")
+        print("Watch the same visual feedback as live mode!\n")
+        
+        # Convert audio file if needed
+        wav_file = self.convert_audio_to_wav(self.audio_file)
+        
+        # Start background processing thread
+        self.running = True
+        self.processing_thread = threading.Thread(target=self._process_speech_worker, daemon=True)
+        self.processing_thread.start()
+        
+        chunk_count = 0
+        
+        try:
+            # Read WAV file and process in chunks
+            with wave.open(wav_file, 'rb') as wf:
+                sample_rate = wf.getframerate()
+                duration = wf.getnframes() / sample_rate
+                
+                self._print_info(f"📊 File duration: {duration:.1f} seconds")
+                self._print_info(f"📊 Sample rate: {sample_rate} Hz")
+                print()
+                
+                # Read in chunks matching our VAD chunk size
+                chunk_size = int(sample_rate * settings.CHUNK_DURATION_MS / 1000)
+                
+                while self.running:
+                    # Read chunk
+                    frames = wf.readframes(chunk_size)
+                    if not frames:
+                        break
+                    
+                    # Process with VAD (same as live mode)
+                    speech_data, is_complete = self.vad.process_chunk(frames)
+                    
+                    if is_complete and speech_data:
+                        # Complete speech segment detected
+                        print()  # New line
+                        self.speech_queue.put(speech_data)
+                        self._print_info(f"[Speech detected, queue size: {self.speech_queue.qsize()}]")
+                        chunk_count = 0
+                    elif self.vad.triggered:
+                        # Currently "speaking"
+                        print("🎤", end="", flush=True)
+                        chunk_count = 0
+                    else:
+                        # Silence
+                        chunk_count += 1
+                        if chunk_count % 10 == 0:
+                            print(".", end="", flush=True)
+                    
+                    # Simulate real-time by adding small delay
+                    time.sleep(settings.CHUNK_DURATION_MS / 1000)
+            
+            # Wait for all processing to complete
+            print("\n\n⏳ Waiting for all translations to complete...")
+            self.speech_queue.join()
+            
+            print("\n✅ File processing complete!")
+            
+        except KeyboardInterrupt:
+            print("\n\nStopping...")
+        finally:
+            self.stop()
+    
+    def run_live_mode(self):
         """Start the real-time translation workflow"""
         print("\nStarting real-time translation...")
         print("Speak into your microphone. Press Ctrl+C to stop.\n")
@@ -327,6 +450,36 @@ def select_languages():
     return source_lang, target_lang
 
 
+def select_mode():
+    """Select input mode: live microphone or audio file"""
+    print("\n" + "="*60)
+    print("Select Input Mode:")
+    print("="*60)
+    print("[1] 🎤 Live Microphone (real-time)")
+    print("[2] 📁 Audio File (recorded)")
+    print("="*60)
+    
+    while True:
+        try:
+            choice = input("\nSelect mode (1 or 2): ").strip()
+            if choice == '1':
+                return 'live', None
+            elif choice == '2':
+                # Get file path
+                file_path = input("\nEnter path to audio file (MP3, M4A, WAV): ").strip().strip('"')
+                
+                # Validate file exists
+                if not os.path.exists(file_path):
+                    print(f"❌ Error: File not found: {file_path}")
+                    continue
+                
+                return 'file', file_path
+            else:
+                print("Please enter 1 or 2")
+        except Exception as e:
+            print(f"Error: {e}")
+
+
 def main():
     """Main entry point"""
     print("\n" + "🌍" * 30)
@@ -337,14 +490,20 @@ def main():
         # Select languages
         source_lang, target_lang = select_languages()
         
+        # Select mode
+        mode, audio_file = select_mode()
+        
         # Create app
         app = TranslationApp(
             source_language=source_lang,
-            target_language=target_lang
+            target_language=target_lang,
+            mode=mode,
+            audio_file=audio_file
         )
         
-        # Select microphone
-        app.select_microphone()
+        # Select microphone (only for live mode)
+        if mode == 'live':
+            app.select_microphone()
         
         # Run translation loop
         app.run()

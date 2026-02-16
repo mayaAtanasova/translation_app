@@ -147,6 +147,54 @@ HTML_TEMPLATE = """
             font-size: 1.1em;
         }
         
+        .mode-toggle {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+        
+        .mode-btn {
+            padding: 10px 25px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 25px;
+            font-size: 0.9em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .mode-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: #764ba2;
+        }
+        
+        .mode-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+        }
+        
+        .mode-indicator {
+            margin-top: 15px;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: 600;
+        }
+        
+        .mode-indicator.presenter {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .mode-indicator.viewer {
+            background: #d4edda;
+            color: #155724;
+        }
+        
         .stats {
             display: flex;
             justify-content: center;
@@ -322,13 +370,89 @@ HTML_TEMPLATE = """
             transform: translateY(-3px);
             box-shadow: 0 8px 25px rgba(0,0,0,0.3);
         }
+        
+        .activation-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        
+        .activation-card {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            max-width: 400px;
+        }
+        
+        .activation-card h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+        
+        .activation-card p {
+            color: #666;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+        
+        .activate-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .activate-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+        
+        .hidden {
+            display: none;
+        }
     </style>
 </head>
 <body>
+    <!-- Auto-play activation overlay -->
+    <div id="activation-overlay" class="activation-overlay">
+        <div class="activation-card">
+            <h2>🎵 Enable Audio</h2>
+            <p>Click the button below to enable automatic audio playback for translations.</p>
+            <button class="activate-btn" onclick="activateAutoPlay()">Start Listening</button>
+        </div>
+    </div>
+    
     <div class="container">
         <div class="header">
             <h1>🌍 Translation Viewer</h1>
             <p>Real-time Translation Sessions</p>
+            
+            <div class="mode-toggle">
+                <button class="mode-btn" id="presenter-btn" onclick="setMode('presenter')">
+                    👨‍💼 Presenter Mode
+                </button>
+                <button class="mode-btn active" id="viewer-btn" onclick="setMode('viewer')">
+                    👥 Viewer Mode
+                </button>
+            </div>
+            
+            <div class="mode-indicator viewer" id="mode-indicator">
+                🔊 Auto-play enabled - Audio will play automatically
+            </div>
+            
             <div class="stats">
                 <div class="stat">
                     <div class="stat-number" id="total-count">0</div>
@@ -349,6 +473,60 @@ HTML_TEMPLATE = """
         let lastTranslationId = null;
         let audioQueue = [];
         let isPlaying = false;
+        let autoPlayEnabled = false;
+        let currentMode = 'viewer';  // 'presenter' or 'viewer'
+        
+        function setMode(mode) {
+            currentMode = mode;
+            
+            // Update button styles
+            document.getElementById('presenter-btn').classList.toggle('active', mode === 'presenter');
+            document.getElementById('viewer-btn').classList.toggle('active', mode === 'viewer');
+            
+            // Update indicator
+            const indicator = document.getElementById('mode-indicator');
+            if (mode === 'presenter') {
+                indicator.className = 'mode-indicator presenter';
+                indicator.innerHTML = '🔇 Presenter Mode - Audio disabled (you control the demo)';
+                autoPlayEnabled = false;
+                
+                // Stop any playing audio
+                if (currentAudio) {
+                    currentAudio.pause();
+                    currentAudio = null;
+                }
+                audioQueue = [];
+                isPlaying = false;
+            } else {
+                indicator.className = 'mode-indicator viewer';
+                indicator.innerHTML = '🔊 Viewer Mode - Audio will play automatically';
+                autoPlayEnabled = true;
+            }
+            
+            // Save preference
+            localStorage.setItem('translationViewerMode', mode);
+        }
+        
+        function activateAutoPlay() {
+            // Hide overlay
+            document.getElementById('activation-overlay').classList.add('hidden');
+            
+            // Only enable auto-play if in viewer mode
+            if (currentMode === 'viewer') {
+                autoPlayEnabled = true;
+            }
+            
+            // Play a silent audio to "unlock" audio for this page
+            const silentAudio = new Audio('data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAACAAABhADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD/////////////////////////////////////////////////////////////////////////////////////////////////AAAAAExhdmM1OC4xMzQAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//sQZAAP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV');
+            silentAudio.play().then(() => {
+                console.log('Auto-play activated!');
+            }).catch(() => {
+                console.log('Silent audio failed, but continuing anyway');
+            });
+            
+            // Load translations immediately
+            loadTranslations();
+        }
         
         async function loadTranslations() {
             try {
@@ -370,8 +548,8 @@ HTML_TEMPLATE = """
                     return;
                 }
                 
-                // Check for new translations and auto-play
-                if (translations.length > 0) {
+                // Check for new translations and auto-play (only in viewer mode)
+                if (translations.length > 0 && autoPlayEnabled && currentMode === 'viewer') {
                     const latestTranslation = translations[0];
                     if (lastTranslationId !== latestTranslation.id && latestTranslation.has_translated_audio) {
                         // New translation detected - auto-play!
@@ -488,10 +666,20 @@ HTML_TEMPLATE = """
         }
         
         // Auto-refresh every 2 seconds (faster for better responsiveness)
-        setInterval(loadTranslations, 2000);
+        setInterval(() => {
+            if (autoPlayEnabled || currentMode === 'presenter') {
+                loadTranslations();
+            }
+        }, 2000);
         
-        // Initial load
-        loadTranslations();
+        // Restore saved mode preference
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedMode = localStorage.getItem('translationViewerMode') || 'viewer';
+            setMode(savedMode);
+        });
+        
+        // Don't load initially - wait for user to activate
+        // loadTranslations() will be called after activation
     </script>
 </body>
 </html>

@@ -40,6 +40,7 @@ SUPPORTED_LANGUAGES = {
     'Japanese': ('ja-JP', 'ja', 'ja-JP'),
     'Chinese (Mandarin)': ('zh-CN', 'zh-CN', 'zh-CN'),
     'Norwegian': ('no-NO', 'no', 'nb-NO'),
+    'Swedish': ('sv-SE', 'sv', 'sv-SE'),
 }
 
 # Output Settings
