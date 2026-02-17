@@ -19,8 +19,13 @@ FORMAT = 'int16'  # 16-bit PCM
 # Voice Activity Detection Settings
 VAD_MODE = 3  # Aggressiveness: 0 (least) to 3 (most aggressive)
 VAD_FRAME_DURATION_MS = 30  # Must be 10, 20, or 30 ms
-SILENCE_THRESHOLD = 300  # ms of silence before considering speech ended
-SPEECH_PADDING_MS = 300  # Extra audio before/after speech
+SILENCE_THRESHOLD = 180     # ms of silence before ending speech (lowered for conference audio)
+SPEECH_PADDING_MS = 300     # Extra audio before/after speech
+
+# Maximum chunk duration - force split if speaker doesn't pause
+# Adjust this to control max translation chunk size (in milliseconds)
+# 15000 = 15 seconds, 10000 = 10 seconds
+MAX_CHUNK_DURATION_MS = 10000
 
 # Translation Settings
 DEFAULT_SOURCE_LANGUAGE = 'en-US'  # English (US)

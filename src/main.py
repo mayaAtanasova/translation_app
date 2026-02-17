@@ -294,6 +294,13 @@ class TranslationApp:
                     
                     # Simulate real-time by adding small delay
                     time.sleep(settings.CHUNK_DURATION_MS / 1000)
+                
+                # Flush any remaining audio in buffer (handles end of file)
+                speech_data, is_complete = self.vad.flush()
+                if is_complete and speech_data:
+                    print()
+                    self._print_info("[Flushing remaining audio...]")
+                    self.speech_queue.put(speech_data)
             
             # Wait for all processing to complete
             print("\n\n⏳ Waiting for all translations to complete...")

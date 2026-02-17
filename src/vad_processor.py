@@ -50,13 +50,19 @@ class VADProcessor:
         self.speech_pad_ms = settings.SPEECH_PADDING_MS
         self.silence_threshold_ms = settings.SILENCE_THRESHOLD
         
+        # Max chunk duration - force split if speaker doesn't pause
+        self.max_chunk_duration_ms = settings.MAX_CHUNK_DURATION_MS
+        self.max_chunk_bytes = int(self.sample_rate * self.max_chunk_duration_ms / 1000) * 2
+        
         # State
         self.triggered = False
         self.speech_buffer = []
         self.silence_duration = 0
+        self.speech_duration = 0  # Track how long current chunk has been
         
         print(f"✓ Silero VAD initialized (threshold={threshold}, "
-              f"silence_threshold={self.silence_threshold_ms}ms)")
+              f"silence_threshold={self.silence_threshold_ms}ms, "
+              f"max_chunk={self.max_chunk_duration_ms}ms)")
     
     def is_speech(self, audio_chunk):
         """
@@ -66,8 +72,13 @@ class VADProcessor:
             audio_chunk: Raw audio data (bytes, 16-bit PCM)
         
         Returns:
-            float: Speech probability (0.0-1.0)
+            float: Speech probability (0.0-1.0), or 0.0 if chunk too small
         """
+        # Minimum chunk size for Silero VAD = 512 samples = 1024 bytes
+        min_bytes = 512 * 2  # 512 samples * 2 bytes per sample
+        if len(audio_chunk) < min_bytes:
+            return 0.0  # Treat as silence, don't crash
+        
         # Convert bytes to numpy array
         audio_int16 = np.frombuffer(audio_chunk, dtype=np.int16)
         
@@ -78,10 +89,12 @@ class VADProcessor:
         audio_tensor = torch.from_numpy(audio_float32)
         
         # Get speech probability
-        with torch.no_grad():
-            speech_prob = self.model(audio_tensor, self.sample_rate).item()
-        
-        return speech_prob
+        try:
+            with torch.no_grad():
+                speech_prob = self.model(audio_tensor, self.sample_rate).item()
+            return speech_prob
+        except Exception as e:
+            return 0.0  # Treat as silence on any error
     
     def process_chunk(self, audio_chunk):
         """
@@ -104,12 +117,24 @@ class VADProcessor:
             self.speech_buffer.append(audio_chunk)
             self.silence_duration = 0
             self.triggered = True
+            self.speech_duration += chunk_duration_ms
+            
+            # Force split if max chunk duration exceeded
+            if self.speech_duration >= self.max_chunk_duration_ms:
+                speech_data = b''.join(self.speech_buffer)
+                self.speech_buffer = []
+                self.silence_duration = 0
+                self.speech_duration = 0
+                # Keep triggered = True (speaker is still talking)
+                return speech_data, True
+            
             return None, False
         else:
             if self.triggered and len(self.speech_buffer) > 0:
                 # Add a bit of silence to the end
                 self.speech_buffer.append(audio_chunk)
                 self.silence_duration += chunk_duration_ms
+                self.speech_duration += chunk_duration_ms
                 
                 # Check if we've had enough silence to end the segment
                 if self.silence_duration >= self.silence_threshold_ms:
@@ -117,6 +142,7 @@ class VADProcessor:
                     speech_data = b''.join(self.speech_buffer)
                     self.speech_buffer = []
                     self.silence_duration = 0
+                    self.speech_duration = 0
                     self.triggered = False
                     return speech_data, True
             
@@ -126,7 +152,22 @@ class VADProcessor:
         """Reset VAD state"""
         self.speech_buffer = []
         self.silence_duration = 0
+        self.speech_duration = 0
         self.triggered = False
+
+    def flush(self):
+        """
+        Flush any remaining audio in the buffer
+        Call this at end of file to process the last segment
+        
+        Returns:
+            tuple: (speech_data, True) or (None, False)
+        """
+        if self.speech_buffer:
+            speech_data = b''.join(self.speech_buffer)
+            self.reset()
+            return speech_data, True
+        return None, False
 
 
 class SimpleVAD:
