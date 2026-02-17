@@ -87,6 +87,10 @@ class GoogleAPIClient:
                 is_final = result.is_final
                 confidence = result.alternatives[0].confidence if is_final else None
                 
+                # Apply minimal normalization to final results
+                if is_final and transcript:
+                    transcript = self._normalize_transcript(transcript)
+                
                 yield {
                     'transcript': transcript,
                     'is_final': is_final,
@@ -96,6 +100,40 @@ class GoogleAPIClient:
         except Exception as e:
             print(f"Streaming STT error: {e}")
             yield {'error': str(e)}
+    
+    def _normalize_transcript(self, text):
+        """
+        Apply minimal safe normalization to transcript
+        - Fix whitespace
+        - Capitalize first letter
+        - Capitalize after full stop
+        
+        Args:
+            text: Raw transcript text
+        
+        Returns:
+            Normalized text
+        """
+        if not text:
+            return text
+        
+        # Fix whitespace
+        text = ' '.join(text.split())
+        
+        # Capitalize first letter of transcript
+        text = text[0].upper() + text[1:] if text else text
+        
+        # Capitalize letter after ". " or "? " or "! "
+        import re
+        text = re.sub(r'([.?!])\s+([a-z])', 
+                     lambda m: m.group(1) + ' ' + m.group(2).upper(), 
+                     text)
+        
+        # Add period at end if no punctuation
+        if text and text[-1] not in '.?!,;:':
+            text = text + '.'
+        
+        return text
     
     def translate_text(self, text, target_language=None, source_language=None):
         """
